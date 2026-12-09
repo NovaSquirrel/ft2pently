@@ -50,12 +50,12 @@ const char *envelope_types[] = {"volume", "arpeggio", "pitch", "hipitch", "duty"
 //////////////////// enums and structs ////////////////////
 // sound channels
 enum {
-  CH_SQUARE1,
-  CH_SQUARE2,
+  CH_PULSE1,
+  CH_PULSE2,
   CH_TRIANGLE,
   CH_NOISE,
   CH_DPCM,      // not supported, but used for Pently drums
-  CH_ATTACK,    // MMC5's first expansion square channel
+  CH_ATTACK,    // MMC5's first expansion pulse channel
   CHANNEL_COUNT
 };
 
@@ -300,6 +300,7 @@ int strict = 0;           // turn warnings into errors
 int tri_sxx_to_cut = 0;   // convert delayed triangle note cuts to regular note cuts
 int dotted_durations = 0; // use dotted durations in the output file
 int qxy_rxy_slur = 0;     // if 0, turn Qxy/Rxy into portamento. if 1, turn Qxy/Rxy into0 slurring
+int alt_qr_table = 0;     // if 0, use table from 2020. if 1, use table from 2017.
 char decay_envelope[MAX_DECAY_START][MAX_DECAY_RATE][MAX_DECAY_LEN]; // pre-calculated decay tables
 const char *in_filename, *out_filename;
 
@@ -617,18 +618,12 @@ void write_pattern(FILE *file, int id, int channel) {
         case FX_PORTAMENTO_DN:
           if(channel_is_pitched(channel) && !qxy_rxy_slur) {
             use_portamento = 1;
-            switch((pattern[row].param[i]>>4) & 15) {
-              case 0: portamento_speed = 0x11; break;
-              case 1: portamento_speed = 0x14; break; 
-              case 2: portamento_speed = 0x15; break;
-              case 3: portamento_speed = 0x16; break;
-              case 4: portamento_speed = 0x17; break;
-              case 5: case 6: portamento_speed = 0x18; break;
-              case 7: case 8: case 9: portamento_speed = 0x19; break;
-              case 10: case 11: case 12: case 13: portamento_speed = 0x1A; break;
-              case 14: portamento_speed = 0x01; break;
-              case 15: portamento_speed = 0x00; break;
-            }
+			static const uint8_t portamento_speed_table[] = {
+                // 0     1     2     3     4     5     6     7     8     9     A     B     C     D     E     F
+				0x11, 0x14, 0x16, 0x17, 0x17, 0x18, 0x18, 0x19, 0x19, 0x19, 0x19, 0x19, 0x01, 0x01, 0x01, 0x01, // New table
+				0x11, 0x14, 0x15, 0x16, 0x17, 0x18, 0x18, 0x19, 0x19, 0x19, 0x1A, 0x1A, 0x1A, 0x1A, 0x01, 0x00, // Old table
+			};
+			portamento_speed = portamento_speed_table[ (alt_qr_table?16:0) | ((pattern[row].param[i]>>4) & 15) ];
           }
           break;
       }
@@ -637,7 +632,7 @@ void write_pattern(FILE *file, int id, int channel) {
     if(pattern[row].flags & NF_PORTAMENTO_THIS) {
       fprintf(file, "%c%s", tolower(pattern[row].portamento_from_note), isupper(pattern[row].portamento_from_note)?"#":"");
       write_octave(file, pattern[row].portamento_from_octave);
-      fprintf(file, "2g~ ");
+      fprintf(file, "1g~ ");
     }
     if(use_portamento)
       fprintf(file, "EP%.2x ", portamento_speed);
@@ -753,6 +748,8 @@ int main(int argc, char *argv[]) {
       decay_enabled = 1;
     if(!strcmp(argv[i], "-qrslur"))
       qxy_rxy_slur = 1;
+    if(!strcmp(argv[i], "-altqrtable"))
+      alt_qr_table = 1;
   }
 
   // complain if input or output not specified
@@ -1051,6 +1048,8 @@ int main(int argc, char *argv[]) {
         tri_sxx_to_cut = 1;
       } else if(!strcmp(arg, "qxy rxy slur")) {
         qxy_rxy_slur = 1;
+      } else if(!strcmp(arg, "alt qxy rxy table")) {
+        alt_qr_table = 1;
       } else if(!strcmp(arg, "auto decay")) {
         decay_enabled = 1;
       } else if(starts_with(arg, "sfx ", &arg2)) {
@@ -1061,8 +1060,8 @@ int main(int argc, char *argv[]) {
           arg2++;
         // select the channel
         char channel = *(arg2++);
-        if(channel == 's')
-          channel = CH_SQUARE1;
+        if(channel == 's' || channel == 'p')
+          channel = CH_PULSE1;
         else if(channel == 'n')
           channel = CH_NOISE;
         else if(channel == 't')
@@ -1219,7 +1218,7 @@ int main(int argc, char *argv[]) {
         int instrument = soundeffects[i].instrument, channel = soundeffects[i].channel;
         // sound effects don't like being put on "pulse1" so replace it with "pulse"
         const char *channel_name = chan_name[channel];
-        if(channel == CH_SQUARE1)
+        if(channel == CH_PULSE1)
           channel_name = "pulse";
         fprintf(output_file, "\nsfx %s on %s\n", soundeffects[i].name, channel_name);
 
