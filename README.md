@@ -12,7 +12,7 @@ As with the other music engines that offer conversions from Famitracker, compose
 Most effects are unsupported, as are the "pitch" and "hi-pitch" envelopes.
 If using 0CC Famitracker, you can get a better approximation of how vibrato sounds in Pently by setting it to linear pitch.
 
-See also [https://wiki.nesdev.com/w/index.php/Audio_drivers#Pently this list].
+See also [this list](https://wiki.nesdev.com/w/index.php/Audio_drivers#Pently).
 
 Supported effects:
 * 0xy - Arpeggio
@@ -25,8 +25,8 @@ Supported effects:
 * 300 - Disable slur
 * 3xx - Enable slur (if x is nonzero)
 * 4xy - Vibrato of depth Y. X (speed) is ignored; use 5 to approximate Pently's vibrato speed in Famitracker. Valid depths are 0 through 4, where 4 is very strong and 0 is disabled.
-* Qxy - Play note for one row then slur up Y semitones
-* Rxy - Play note for one row then slur down Y semitones
+* Qxy - Portamento up, or play note for one row then slur up Y semitones
+* Rxy - Portamento down, or play note for one row then slur down Y semitones
 
 Things to keep in mind:
 * Always define a duty envelope for square instruments, even if it's 12.5%. In Pently, an unspecified duty cycle is 50%, so a duty envelope needs to be defined.
@@ -34,6 +34,7 @@ Things to keep in mind:
 * Triangle channel volume is still used for determining whether a note should be interrupted by a sound effect or not.
 * Triangle instrument duty must be 50% (or unspecified, which defaults to 50%) or the note will cut prematurely.
 * The volume column is supported, but can only do 25%, 50%, 75% and 100% volume rather than the range Famitracker has. 0-6 maps to 25%, 6-9 maps to 50%, A-C maps to 75% and D-F maps to 100%.
+* See [this issue](https://github.com/NovaSquirrel/ft2pently/issues/24) for information on how Qxy and Rxy translates into Pently portamento values.
 
 Attack channel
 --------------
@@ -105,7 +106,7 @@ Auto decay
 Pently can split an instrument into "attack" and "decay" sections, with the attack being a Famitracker-ish volume envelope and the decay being a linear slope down towards silence. This saves space, as a long fadeout at the end of an instrument does not need to be in the ROM.
 
 To use this feature, add a line containing "auto decay" to the .ftm's comments.
-Use my [decay envelope generator page](http://t.novasquirrel.com/test/decay.html) to create a decay envelope, and then paste the generated envelope onto the end of a volume envelope.
+Use my [decay envelope generator page](https://t.novasquirrel.com/test/decay.html) to create a decay envelope, and then paste the generated envelope onto the end of a volume envelope.
 A volume envelope may contain a decay and nothing else, if you don't want to use an attack.
 
 Important note: Auto decay will not activate for a given instrument if it would interfere with the duty and/or arpeggio envelopes. At the point in the volume envelope where the decay envelope starts, the duty and arpeggio envelopes must have already completed. This also means that those envelopes cannot be looped.
@@ -119,6 +120,8 @@ Errors will display row numbers in decimal by default, but you can choose hex ro
 Auto noise and auto decay can be turned on from the command line with `-autonoise` and `-autodecay` if you prefer that over comments.
 
 `-dotted` will make ft2pently use '.'s when writing durations.
+
+`-qrslur` will make the Qxy and Rxy effects use slurring instead of portamento, for compatibility with older versions of ft2pently.
 
 Converting the song
 -------------------

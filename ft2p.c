@@ -1,7 +1,7 @@
 /*
  * ft2pently
  *
- * Copyright (C) 2016-2018 NovaSquirrel
+ * Copyright (C) 2016-2018,2026 NovaSquirrel
  *
  * This program is free software: you can redistribute it and/or
  * modify it under the terms of the GNU General Public License as
@@ -87,8 +87,8 @@ enum {
   FX_PAT_CUT  = 'D', // skip to next pattern
   FX_TEMPO    = 'F', // change tempo or speed
   FX_DELAY    = 'G', // delay for X frames
-  FX_SLUR_UP  = 'Q', // note for one row, slur into pitch X semitones up
-  FX_SLUR_DN  = 'R', // note for one row, slur into pitch X semitones down
+  FX_PORTAMENTO_UP  = 'Q', // note for one row, slur into pitch X semitones up
+  FX_PORTAMENTO_DN  = 'R', // note for one row, slur into pitch X semitones down
   FX_DELAYCUT = 'S', // grace note for X frames then rest
   FX_ATTACK_ON= 'J'  // repurposed to specify attack target
 };
@@ -100,6 +100,12 @@ enum {
   VOL_MF,   // 75%
   VOL_MP,   // 50%
   VOL_PP,   // 25%
+};
+
+// note flags
+enum {
+  NF_SLUR = 1,            // Slur this note into the next note
+  NF_PORTAMENTO_THIS = 2, // Portamento from portamento_from_octave,portamento_from_note to octave,note (get speed from effects)
 };
 
 // a sound effect definition, held onto until end of export
@@ -118,7 +124,9 @@ typedef struct ftnote {
   uint8_t volume;             // note volume, uses VOL_* values
   char effect[MAX_EFFECTS];   // effect letter
   uint8_t param[MAX_EFFECTS]; // effect parameter
-  uint8_t slur;               // nonzero if note has slur
+  uint8_t flags;              // slur and other flags
+  uint8_t portamento_from_octave; // octave number
+  char portamento_from_note;      // note name, capitalized if sharp
 } ftnote;
 
 // a song and its patterns
@@ -291,6 +299,7 @@ int hex_rows = 0;         // display row numbers in hex instead of decimal
 int strict = 0;           // turn warnings into errors
 int tri_sxx_to_cut = 0;   // convert delayed triangle note cuts to regular note cuts
 int dotted_durations = 0; // use dotted durations in the output file
+int qxy_rxy_slur = 0;     // if 0, turn Qxy/Rxy into portamento. if 1, turn Qxy/Rxy into0 slurring
 char decay_envelope[MAX_DECAY_START][MAX_DECAY_RATE][MAX_DECAY_LEN]; // pre-calculated decay tables
 const char *in_filename, *out_filename;
 
@@ -563,6 +572,7 @@ void write_pattern(FILE *file, int id, int channel) {
     }
 
     // handle any effects
+    int use_portamento = 0, portamento_speed = 0;
     for(i=0; i<MAX_EFFECTS; i++) {
       switch(pattern[row].effect[i]) {
         case FX_SLUR:
@@ -603,9 +613,34 @@ void write_pattern(FILE *file, int id, int channel) {
         case FX_DELAY:
           fprintf(file, "r%ig ", pattern[row].param[i]);
           break;
+        case FX_PORTAMENTO_UP:
+        case FX_PORTAMENTO_DN:
+          if(channel_is_pitched(channel) && !qxy_rxy_slur) {
+            use_portamento = 1;
+            switch((pattern[row].param[i]>>4) & 15) {
+              case 0: portamento_speed = 0x11; break;
+              case 1: portamento_speed = 0x14; break; 
+              case 2: portamento_speed = 0x15; break;
+              case 3: portamento_speed = 0x16; break;
+              case 4: portamento_speed = 0x17; break;
+              case 5: case 6: portamento_speed = 0x18; break;
+              case 7: case 8: case 9: portamento_speed = 0x19; break;
+              case 10: case 11: case 12: case 13: portamento_speed = 0x1A; break;
+              case 14: portamento_speed = 0x01; break;
+              case 15: portamento_speed = 0x00; break;
+            }
+          }
+          break;
       }
     }
 
+    if(pattern[row].flags & NF_PORTAMENTO_THIS) {
+      fprintf(file, "%c%s", tolower(pattern[row].portamento_from_note), isupper(pattern[row].portamento_from_note)?"#":"");
+      write_octave(file, pattern[row].portamento_from_octave);
+      fprintf(file, "2g~ ");
+    }
+    if(use_portamento)
+      fprintf(file, "EP%.2x ", portamento_speed);
     // write note
     if(this_note == '-') { // note cut
         fprintf(file, "r");
@@ -644,11 +679,27 @@ void write_pattern(FILE *file, int id, int channel) {
       fprintf(file, "%ig r", delay_cut);
       delay_cut = 0;
     }
-    write_duration(file, duration, slur|pattern[row].slur);
+    write_duration(file, duration, slur || (pattern[row].flags & NF_SLUR));
+    if(use_portamento)
+      fprintf(file, "EP00 ");
 
     row = next;
   }
 
+}
+
+int find_previous_note(int channel, int start_row) {
+  for(int k=start_row-1; k >= 0; k--) // find previous note
+    if(song.pattern[song.pattern_id][channel][k].note)
+      return k;
+  return -1;
+}
+
+void slur_previous_note(int channel, int start_row) {
+  int previous = find_previous_note(channel, start_row);
+  if(previous < 0)
+    return;
+  song.pattern[song.pattern_id][channel][previous].flags |= NF_SLUR;
 }
 
 int main(int argc, char *argv[]) {
@@ -700,6 +751,8 @@ int main(int argc, char *argv[]) {
       auto_dual_drums = 1;
     if(!strcmp(argv[i], "-autodecay"))
       decay_enabled = 1;
+    if(!strcmp(argv[i], "-qrslur"))
+      qxy_rxy_slur = 1;
   }
 
   // complain if input or output not specified
@@ -777,7 +830,7 @@ int main(int argc, char *argv[]) {
 
          // skip if the note is already filled in
          if(song.pattern[song.pattern_id][channel][row].note) {
-           puts("skipping");
+           //printf("skipping at %d,%x\n", channel, row);
            continue;
          }
 
@@ -863,22 +916,50 @@ int main(int argc, char *argv[]) {
                break;
              case FX_SLUR:
                if(note.param[j]) // set slur on previous note
-                 for(int k=row-1; k >= 0; k--) // find previous note
-                   if(song.pattern[song.pattern_id][channel][k].note) {
-                     song.pattern[song.pattern_id][channel][k].slur = 1;
-                     break;
-                   }
+                 slur_previous_note(channel, row);
                break;
-             // mark the note as a slur and make the note to slur into
-             case FX_SLUR_UP:
-               note.slur = 1;
-               *next_note = make_note(note.octave, note.note, note.instrument);
-               shift_semitones(next_note, note.param[j]&15);
+             // portamento up or down, or mark the note as a slur and make the note to slur into if enabled
+             case FX_PORTAMENTO_UP:
+               if(qxy_rxy_slur) {
+                 note.flags |= NF_SLUR;
+                 *next_note = make_note(note.octave, note.note, note.instrument);
+                 shift_semitones(next_note, note.param[j]&15);
+               } else {
+                 if(note.note) {
+                   note.flags |= NF_PORTAMENTO_THIS;
+                   note.portamento_from_octave = note.octave;
+                   note.portamento_from_note = note.note;
+                 } else {
+                   int previous = find_previous_note(channel, row);
+                   if(previous >= 0) {
+                     song.pattern[song.pattern_id][channel][previous].flags |= NF_SLUR;
+                     note.note = song.pattern[song.pattern_id][channel][previous].note;
+                     note.octave = song.pattern[song.pattern_id][channel][previous].octave;
+                   } else break;
+                 }
+                 shift_semitones(&note, note.param[j]&15);
+               }
                break;
-             case FX_SLUR_DN:
-               note.slur = 1;
-               *next_note = make_note(note.octave, note.note, note.instrument);
-               shift_semitones(next_note, -(note.param[j]&15));
+             case FX_PORTAMENTO_DN:
+               if(qxy_rxy_slur) {
+                 note.flags |= NF_SLUR;
+                 *next_note = make_note(note.octave, note.note, note.instrument);
+                 shift_semitones(next_note, -(note.param[j]&15));
+               } else {
+                 if(note.note) {
+                   note.flags |= NF_PORTAMENTO_THIS;
+                   note.portamento_from_octave = note.octave;
+                   note.portamento_from_note = note.note;
+                 } else {
+                   int previous = find_previous_note(channel, row);
+                   if(previous >= 0) {
+                     song.pattern[song.pattern_id][channel][previous].flags |= NF_SLUR;
+                     note.note = song.pattern[song.pattern_id][channel][previous].note;
+                     note.octave = song.pattern[song.pattern_id][channel][previous].octave;
+                   } else break;
+                 }
+                 shift_semitones(&note, -(note.param[j]&15));
+               }
                break;
              // loops, pattern cuts and fines all reduce the length of the pattern
              case FX_LOOP:
@@ -968,6 +1049,8 @@ int main(int argc, char *argv[]) {
         auto_dual_drums = 1;
       } else if(!strcmp(arg, "tri sxx to cut")) {
         tri_sxx_to_cut = 1;
+      } else if(!strcmp(arg, "qxy rxy slur")) {
+        qxy_rxy_slur = 1;
       } else if(!strcmp(arg, "auto decay")) {
         decay_enabled = 1;
       } else if(starts_with(arg, "sfx ", &arg2)) {
