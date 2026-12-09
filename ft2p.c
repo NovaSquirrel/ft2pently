@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-// https://github.com/Qix-/pently/issues/4
+// https://github.com/pinobatch/pently/issues/4
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -1031,7 +1031,24 @@ int main(int argc, char *argv[]) {
       }
       if(starts_with(arg, "include ", &arg2)) {
         // import another file into this file
-        FILE *included = fopen(arg2, "rb");
+        // first, check for the file relative to the input file's path
+        FILE *included = NULL;
+        char *try_filename = malloc(strlen(in_filename) + strlen(arg2) + 1);
+		if(try_filename) {
+          strcpy(try_filename, in_filename);
+          int insert_at;
+          for(insert_at = strlen(try_filename)-1; insert_at; insert_at--)
+            if(try_filename[insert_at] == '/' || try_filename[insert_at] == '\\')
+              break;
+          if(insert_at) {
+            strcpy(try_filename + insert_at + 1, arg2);
+            included = fopen(try_filename, "r");
+          }
+          free(try_filename);
+        }
+        if(!included) // try a file relative to current working directory (old ft2pently behavior)
+          included = fopen(arg2, "r");
+
         if(!included)
           error(1,"couldn't open included file \"%s\"", arg2);
         while(!feof(included)) {

@@ -124,7 +124,7 @@ Commands in comments
 As mentioned above in the drum section, the module comments can contain commands. These are all of the supported commands:
 
 * `ignore CHANNEL INSTRUMENT` - Channel must be pulse1, pulse2, triangle, noise, drum, or attack. Instrument number must be in hex. Notes on this instrument on this channel. are ignored anywhere they appear in the song, and are not written into the output.
-* `include FILENAME` - Loads the file and puts it directly into the output file. Intended for sound effect definitions. Currently relative to the working directory, not the directory the input file is in.
+* `include FILENAME` - Loads the file and puts it directly into the output file. Intended for sound effect definitions. ft2pently will check relative to the directory the input file is in, and if it wasn't present there, then it will check for a file relative to the current working directory.
 * `auto noise` - Acts like the `-autonoise` comand line argument.
 * `auto decay` - Acts like the `-autodecay` command line argument.
 * `qxy rxy slur` - Acts like the `-qrslur` command line argument.
