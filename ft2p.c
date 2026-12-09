@@ -377,7 +377,7 @@ void write_instrument(FILE *file, int i, int flags) {
   unsigned int num_macro_arp    = (unsigned)instrument[i][MS_ARPEGGIO];
 
   // write the envelopes the instrument has
-  if(instrument[i][MS_VOLUME] >= 0) {
+  if(instrument[i][MS_VOLUME] >= 0 && instrument_macro[MS_VOLUME][num_macro_volume].length) {
     // read the decay information first to find out if the instrument has an automatic decay
     // (and make a copy of the macro that can be modified without changing the original)
     ftmacro macro = instrument_macro[MS_VOLUME][num_macro_volume];
@@ -399,11 +399,11 @@ void write_instrument(FILE *file, int i, int flags) {
     fprintf(file, "  volume ");
     write_macro(file, &macro);
   }
-  if(instrument[i][MS_DUTY] >= 0) {
+  if(instrument[i][MS_DUTY] >= 0 && instrument_macro[MS_DUTY][num_macro_duty].length) {
     fprintf(file, "  timbre ");
     write_macro(file, &instrument_macro[MS_DUTY][num_macro_duty]);
   }
-  if(instrument[i][MS_ARPEGGIO] >= 0) {
+  if(instrument[i][MS_ARPEGGIO] >= 0 && instrument_macro[MS_ARPEGGIO][num_macro_arp].length) {
     ftmacro *macro = &instrument_macro[MS_ARPEGGIO][num_macro_arp];
     fprintf(file, "  pitch ");
 
