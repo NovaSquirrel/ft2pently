@@ -1253,8 +1253,18 @@ int main(int argc, char *argv[]) {
             write_pattern(output_file, i, j);
         }
 
+      // Is attack used in this song?
+      int attack_was_used = 0;
+      for(i=0; i<xsong.frames; i++) {
+        int pattern = xsong.frame[i][CH_ATTACK];
+        if(xsong.pattern_used[pattern][CH_ATTACK]) {
+          attack_was_used = 1;
+          break;
+        }
+      }
+
       // write the frames
-      int channel_playing[CHANNEL_COUNT] = {1, 1, 1, auto_noise||auto_dual_drums, !(auto_noise||auto_dual_drums), 0};
+      int channel_playing[CHANNEL_COUNT] = {1, 1, 1, auto_noise||auto_dual_drums, !(auto_noise||auto_dual_drums), attack_was_used};
       int total_rows = 0;
       for(i=0; i<xsong.frames; i++) {
         fprintf(output_file, "\n  at ");
@@ -1270,7 +1280,11 @@ int main(int argc, char *argv[]) {
             && xsong.pattern_used[pattern][j]) {
             fprintf(output_file, "\n  play pat_%i_%i_%i", song_num, j, pattern);
             channel_playing[j] = 1;
-          } else if(channel_playing[j]) { // stop channel if it was playing but now it isn't
+          } else if(channel_playing[j] || // stop channel if it was playing but now it isn't
+              (xsong.loop_to == i && xsong.loop_to && // also stop if this is the loop point
+              (j != CH_ATTACK || attack_was_used) &&
+              ((!(auto_noise||auto_dual_drums) && j != CH_NOISE) || ((auto_noise||auto_dual_drums) && j != CH_DPCM)))
+            ) {
             if(j == CH_NOISE || j == CH_DPCM)
               fprintf(output_file, "\n  stop drum");
             else

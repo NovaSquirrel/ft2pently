@@ -39,7 +39,7 @@ Things to keep in mind:
 Attack channel
 --------------
 
-Pently supports sharing one channel between two different patterns. To use it in ft2pently, set the module to MMC5 and put notes on the first pulse channel. To specify what channel is being interrupted by the attack, put the `Jxx` effect in the track, with 0 for the first pulse channel, 1 for the second pulse channel, or 2 for the triangle channel.
+Pently supports sharing one channel between two different patterns. To use it in ft2pently, set the module to MMC5 and put notes on the first MMC5 pulse channel. To specify what channel is being interrupted by the attack, put the `Jxx` effect in the track, with 0 for the first pulse channel, 1 for the second pulse channel, or 2 for the triangle channel. The channel being interrupted be changed multiple times during the MMC5 pulse pattern.
 
 Pently will not resume the attack envelope of the instrument that was interrupted, but will resume a decay, so instruments should either be at the end of their attack envelope or in a decay. See the "Auto decay" section in this manual for information on how to use decay.
 
