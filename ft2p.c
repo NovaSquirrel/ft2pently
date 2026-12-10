@@ -145,7 +145,7 @@ typedef struct ftsong {
   int loop_to;                       // frame to insert the segno at, or -1 for no looping
 
   // Song status information for parsing purposes
-  int pattern_id, frames;
+  int pattern_id, frames, slur_active[CHANNEL_COUNT];
 } ftsong;
 
 // an instument envelope
@@ -516,7 +516,7 @@ void write_pattern(FILE *file, int id, int channel) {
     return;
 
   ftnote *pattern = xsong.pattern[id][channel];
-  int i, slur = 0, delay_cut = 0;
+  int i, delay_cut = 0;
 
   // find the instrument used for the pattern
   int instrument = -1;
@@ -576,9 +576,6 @@ void write_pattern(FILE *file, int id, int channel) {
     int use_portamento = 0, portamento_speed = 0;
     for(i=0; i<MAX_EFFECTS; i++) {
       switch(pattern[row].effect[i]) {
-        case FX_SLUR:
-          slur = pattern[row].param[i] != 0;
-          break;
         case FX_ARP:
           if(channel_is_pitched(channel))
             fprintf(file, "EN%.2x ", pattern[row].param[i]);
@@ -674,7 +671,7 @@ void write_pattern(FILE *file, int id, int channel) {
       fprintf(file, "%ig r", delay_cut);
       delay_cut = 0;
     }
-    write_duration(file, duration, slur || (pattern[row].flags & NF_SLUR));
+    write_duration(file, duration, pattern[row].flags & NF_SLUR);
     if(use_portamento)
       fprintf(file, "EP00 ");
 
@@ -811,6 +808,7 @@ int main(int argc, char *argv[]) {
     else if(starts_with(buffer, "PATTERN ", &arg)) {
       song.pattern_id = strtol(arg, NULL, 16);
       check_range("pattern id", song.pattern_id, 0, MAX_PATTERNS, song.real_name);
+      memset(song.slur_active, 0, sizeof(song.slur_active));
     }
 
     else if(starts_with(buffer, "ROW ", &arg)) {
@@ -890,6 +888,8 @@ int main(int argc, char *argv[]) {
                }
            }
          }
+         if(note.note == '-')
+           song.slur_active[channel] = 0;
 
          // read effects
          for(j=0; j<song.effect_columns[channel]; j++) {
@@ -912,8 +912,7 @@ int main(int argc, char *argv[]) {
                }
                break;
              case FX_SLUR:
-               if(note.param[j]) // set slur on previous note
-                 slur_previous_note(channel, row);
+               song.slur_active[channel] = note.param[j];
                break;
              // portamento up or down, or mark the note as a slur and make the note to slur into if enabled
              case FX_PORTAMENTO_UP:
@@ -969,6 +968,8 @@ int main(int argc, char *argv[]) {
                song.pattern_length[song.pattern_id][channel] = row+1;
            }
          }
+         if(isalpha(note.note) && song.slur_active[channel]) // set slur on previous note
+           slur_previous_note(channel, row);
 
          // write the note only if the instrument is not ignored
          if(!(note.instrument != -1 && instrument_ignore[note.instrument] & (1 << channel))) {
